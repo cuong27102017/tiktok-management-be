@@ -1,0 +1,1395 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Health check endpoint",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Login with username/password (returns JWT + sets HttpOnly refresh cookie)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Refresh access token using HttpOnly refresh cookie",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Logout and clear refresh cookie",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Get current authenticated user profile and permissions",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/settings/api-tokens": {
+      "get": {
+        "operationId": "ApiTokensController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "List extension API tokens (prefix only)",
+        "tags": [
+          "API Tokens"
+        ]
+      },
+      "post": {
+        "operationId": "ApiTokensController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Create new extension API token (plain token shown once)",
+        "tags": [
+          "API Tokens"
+        ]
+      }
+    },
+    "/api/v1/settings/api-tokens/{id}": {
+      "delete": {
+        "operationId": "ApiTokensController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Revoke an extension API token immediately",
+        "tags": [
+          "API Tokens"
+        ]
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "operationId": "CatalogController_listCategories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "List all product categories",
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "post": {
+        "operationId": "CatalogController_createCategory",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Create a new product category",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "patch": {
+        "operationId": "CatalogController_updateCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Update a product category",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "operationId": "CatalogController_listProducts",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "List synced products",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/skus": {
+      "get": {
+        "operationId": "CatalogController_listSkus",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search by seller_sku, platform_sku_id, variant_name, or product name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category_id",
+            "required": false,
+            "in": "query",
+            "description": "Filter by category UUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "missing_category",
+            "required": false,
+            "in": "query",
+            "description": "If \"true\", return only SKUs missing a category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zero_cogs",
+            "required": false,
+            "in": "query",
+            "description": "If \"true\", return only SKUs with current_cogs = 0",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "List SKUs with category, listed price, variant attributes, and current COGS",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/skus/{id}/category": {
+      "patch": {
+        "operationId": "CatalogController_assignSkuCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignSkuCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Assign category_id to a SKU (and optionally its parent product)",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/skus/{id}/cogs": {
+      "post": {
+        "operationId": "CatalogController_updateSkuCogs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSkuCogsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Update SKU COGS and record cogs_history (does not modify past orders)",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/skus/{id}/cogs-history": {
+      "get": {
+        "operationId": "CatalogController_getSkuCogsHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Get COGS change history for a SKU",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/settings/fees": {
+      "get": {
+        "operationId": "SettingsController_getFeeSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Get active fee configuration and full version history",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "post": {
+        "operationId": "SettingsController_createFeeConfig",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeeConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Create a new active fee configuration version (applies to future orders only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/sync/products": {
+      "post": {
+        "operationId": "SyncController_syncProducts",
+        "parameters": [
+          {
+            "name": "x-extension-version",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Extension-Version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "1.0.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncProductsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncBatchResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload or > 100 products"
+          }
+        },
+        "security": [
+          {
+            "api-token": []
+          }
+        ],
+        "summary": "Batch upsert products & SKUs from Chrome Extension (max 100/req, partial success)",
+        "tags": [
+          "Sync"
+        ]
+      }
+    },
+    "/api/v1/sync/orders": {
+      "post": {
+        "operationId": "SyncController_syncOrders",
+        "parameters": [
+          {
+            "name": "x-extension-version",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Extension-Version",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "1.0.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncOrdersRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncBatchResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload or > 100 orders"
+          }
+        },
+        "security": [
+          {
+            "api-token": []
+          }
+        ],
+        "summary": "Batch upsert orders, snapshot COGS/fees, and post ledger entries (max 100/req, partial success)",
+        "tags": [
+          "Sync"
+        ]
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "operationId": "OrdersController_listOrders",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SHIPPING",
+                "COMPLETED",
+                "RETURNED"
+              ]
+            }
+          },
+          {
+            "name": "start_date",
+            "required": false,
+            "in": "query",
+            "description": "Start date (YYYY-MM-DD in UTC+7)",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_date",
+            "required": false,
+            "in": "query",
+            "description": "End date (YYYY-MM-DD in UTC+7)",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sku_id",
+            "required": false,
+            "in": "query",
+            "description": "Filter orders containing a specific SKU UUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search by platform_order_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zero_cogs_only",
+            "required": false,
+            "in": "query",
+            "description": "If \"true\", filter orders with zero COGS warning",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "example": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "List orders with filters (status, start_date, end_date, sku_id, zero_cogs_only)",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}": {
+      "get": {
+        "operationId": "OrdersController_getOrderDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Get order detail with formula breakdown, ledger entries, and audit logs",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/override": {
+      "patch": {
+        "operationId": "OrdersController_overrideOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Admin manual override of order financials (creates audit log + MANUAL_ADJUSTMENT ledger entry)",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/api/v1/reports/dashboard": {
+      "get": {
+        "operationId": "ReportsController_getDashboard",
+        "parameters": [
+          {
+            "name": "start_date",
+            "required": false,
+            "in": "query",
+            "description": "Start date (YYYY-MM-DD in Asia/Ho_Chi_Minh UTC+7)",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_date",
+            "required": false,
+            "in": "query",
+            "description": "End date (YYYY-MM-DD in Asia/Ho_Chi_Minh UTC+7)",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_by",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "day",
+              "type": "string",
+              "enum": [
+                "day",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "category_id",
+            "required": false,
+            "in": "query",
+            "description": "Optional category UUID filter (pro-rated across multi-category orders)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Financial dashboard report returning parallel EXPECTED & ACTUAL series from financial_ledger_entries (UTC+7)",
+        "tags": [
+          "Reports"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "TikTok Shop Finance & Profit Management API",
+    "description": "OpenAPI v1.0 specification for Product, Promotion, Order Sync & Financial Ledger Engine (Stainless Steel Jewelry)",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "jwt": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Web App JWT Access Token (15m)"
+      },
+      "api-token": {
+        "scheme": "bearer",
+        "bearerFormat": "API Token",
+        "type": "http",
+        "description": "Chrome Extension API Token (tks_...)"
+      }
+    },
+    "schemas": {
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "admin"
+          },
+          "password": {
+            "type": "string",
+            "example": "ChangeMe@2026!"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "CreateApiTokenDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Chrome Extension - Shop Inox PC 1"
+          },
+          "expires_at": {
+            "type": "string",
+            "example": "2027-12-01T23:59:59+07:00",
+            "description": "Optional expiration timestamp in ISO 8601"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreateCategoryDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "DAY_CHUYEN_TITAN"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dây chuyền Titan"
+          },
+          "description": {
+            "type": "string",
+            "example": "Dây chuyền chất liệu titan cao cấp"
+          },
+          "default_commission_rate": {
+            "type": "number",
+            "example": 0.05,
+            "description": "Default commission rate as decimal (e.g. 0.0500 = 5%)"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "UpdateCategoryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Dây chuyền Inox 316L"
+          },
+          "description": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "default_commission_rate": {
+            "type": "number",
+            "example": 0.06,
+            "description": "Default commission rate as decimal (e.g. 0.0600 = 6%)"
+          }
+        }
+      },
+      "AssignSkuCategoryDto": {
+        "type": "object",
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+          },
+          "apply_to_product": {
+            "type": "boolean",
+            "default": false,
+            "description": "If true, also assigns this category to the parent product and all its sibling SKUs"
+          }
+        },
+        "required": [
+          "category_id"
+        ]
+      },
+      "UpdateSkuCogsDto": {
+        "type": "object",
+        "properties": {
+          "cogs": {
+            "type": "number",
+            "example": 25000,
+            "description": "New COGS in VNĐ (integer >= 0)"
+          },
+          "cogs_amount": {
+            "type": "number",
+            "example": 25000,
+            "description": "Alias for cogs in VNĐ (integer >= 0)"
+          },
+          "effective_from": {
+            "type": "string",
+            "example": "2026-12-01T00:00:00+07:00"
+          },
+          "note": {
+            "type": "string",
+            "example": "Lô nhập mới tháng 12"
+          }
+        }
+      },
+      "CategoryCommissionRateInputDto": {
+        "type": "object",
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+          },
+          "commission_rate": {
+            "type": "number",
+            "example": 0.05,
+            "description": "Commission rate as decimal (e.g. 0.0500 = 5%)"
+          }
+        },
+        "required": [
+          "category_id",
+          "commission_rate"
+        ]
+      },
+      "CreateFeeConfigDto": {
+        "type": "object",
+        "properties": {
+          "transaction_fee_rate": {
+            "type": "number",
+            "example": 0.05,
+            "description": "Transaction fee rate as decimal (NUMERIC(5,4))"
+          },
+          "processing_fee": {
+            "type": "number",
+            "example": 3000,
+            "description": "Order processing fee in VNĐ (integer)"
+          },
+          "packaging_fee": {
+            "type": "number",
+            "example": 2000,
+            "description": "Packaging fee in VNĐ (integer)"
+          },
+          "other_program_rate": {
+            "type": "number",
+            "example": 0.02,
+            "default": 0,
+            "description": "Other program % fee (e.g. Freeship Xtra)"
+          },
+          "other_program_fixed": {
+            "type": "number",
+            "example": 0,
+            "default": 0,
+            "description": "Other program fixed fee in VNĐ"
+          },
+          "effective_from": {
+            "type": "string",
+            "example": "2026-12-01T00:00:00+07:00"
+          },
+          "note": {
+            "type": "string",
+            "example": "Cập nhật biểu phí TikTok Shop tháng 12/2026"
+          },
+          "commission_rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryCommissionRateInputDto"
+            }
+          }
+        },
+        "required": [
+          "transaction_fee_rate",
+          "processing_fee",
+          "packaging_fee",
+          "commission_rates"
+        ]
+      },
+      "SyncSkuInputDto": {
+        "type": "object",
+        "properties": {
+          "platform_sku_id": {
+            "type": "object",
+            "example": "1729384756102938",
+            "nullable": true
+          },
+          "seller_sku": {
+            "type": "object",
+            "example": "DC-INOX-45-1LI",
+            "nullable": true
+          },
+          "variant_name": {
+            "type": "object",
+            "example": "45cm - 1li",
+            "default": "Mặc định"
+          },
+          "variant_attributes": {
+            "type": "object",
+            "example": {
+              "length": "45cm",
+              "width": "1li"
+            }
+          },
+          "listed_price": {
+            "type": "number",
+            "example": 120000
+          }
+        },
+        "required": [
+          "listed_price"
+        ]
+      },
+      "SyncProductInputDto": {
+        "type": "object",
+        "properties": {
+          "platform_product_id": {
+            "type": "string",
+            "example": "1729384756000001"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dây chuyền inox trơn không gỉ"
+          },
+          "is_active": {
+            "type": "boolean",
+            "example": true
+          },
+          "listed_price": {
+            "type": "number",
+            "example": 120000,
+            "description": "Product-level listed price in VNĐ (used when skus array is omitted/empty)"
+          },
+          "skus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSkuInputDto"
+            }
+          }
+        },
+        "required": [
+          "platform_product_id",
+          "name",
+          "is_active"
+        ]
+      },
+      "SyncProductsRequestDto": {
+        "type": "object",
+        "properties": {
+          "extension_version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "products": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncProductInputDto"
+            }
+          }
+        },
+        "required": [
+          "extension_version",
+          "products"
+        ]
+      },
+      "SyncErrorItemDto": {
+        "type": "object",
+        "properties": {
+          "reference_id": {
+            "type": "string",
+            "example": "577123456789012999"
+          },
+          "error_code": {
+            "type": "string",
+            "example": "SKU_NOT_FOUND"
+          },
+          "message": {
+            "type": "string",
+            "example": "SKU 'DC-INOX-50-2LI' chưa tồn tại. Vui lòng sync màn hình Sản phẩm trước."
+          }
+        },
+        "required": [
+          "reference_id",
+          "error_code",
+          "message"
+        ]
+      },
+      "SyncBatchResponseDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "example": 10
+          },
+          "success_count": {
+            "type": "number",
+            "example": 8
+          },
+          "failed_count": {
+            "type": "number",
+            "example": 2
+          },
+          "inserted": {
+            "type": "number",
+            "example": 5
+          },
+          "updated": {
+            "type": "number",
+            "example": 3
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncErrorItemDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "success_count",
+          "failed_count",
+          "inserted",
+          "updated",
+          "errors"
+        ]
+      },
+      "SyncOrderItemInputDto": {
+        "type": "object",
+        "properties": {
+          "platform_product_id": {
+            "type": "object",
+            "example": "1729384756000001",
+            "nullable": true
+          },
+          "product_id": {
+            "type": "object",
+            "example": "1729384756000001",
+            "nullable": true,
+            "description": "Alias for platform_product_id"
+          },
+          "platform_sku_id": {
+            "type": "object",
+            "example": "1729384756102938",
+            "nullable": true
+          },
+          "seller_sku": {
+            "type": "object",
+            "example": "DC-INOX-45-1LI",
+            "nullable": true
+          },
+          "product_name": {
+            "type": "object",
+            "example": "Dây chuyền inox trơn không gỉ",
+            "nullable": true
+          },
+          "raw_sku_name": {
+            "type": "object",
+            "example": "Dây chuyền inox trơn 45cm 1li"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 1
+          },
+          "actual_unit_price": {
+            "type": "number",
+            "example": 89000
+          }
+        },
+        "required": [
+          "quantity",
+          "actual_unit_price"
+        ]
+      },
+      "SyncOrderInputDto": {
+        "type": "object",
+        "properties": {
+          "platform_order_id": {
+            "type": "string",
+            "example": "577123456789012345"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SHIPPING",
+              "COMPLETED",
+              "RETURNED"
+            ],
+            "example": "COMPLETED"
+          },
+          "ordered_at": {
+            "type": "object",
+            "example": "2026-11-28T14:20:00+07:00",
+            "nullable": true
+          },
+          "completed_at": {
+            "type": "object",
+            "example": "2026-11-29T10:05:00+07:00",
+            "nullable": true
+          },
+          "refunded_at": {
+            "type": "object",
+            "example": null,
+            "nullable": true
+          },
+          "return_reason": {
+            "type": "object",
+            "example": null,
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncOrderItemInputDto"
+            }
+          }
+        },
+        "required": [
+          "platform_order_id",
+          "status",
+          "items"
+        ]
+      },
+      "SyncOrdersRequestDto": {
+        "type": "object",
+        "properties": {
+          "extension_version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "orders": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncOrderInputDto"
+            }
+          }
+        },
+        "required": [
+          "extension_version",
+          "orders"
+        ]
+      },
+      "OverrideOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "order_item_id": {
+            "type": "string",
+            "description": "OrderItem UUID"
+          },
+          "actual_unit_price": {
+            "type": "number",
+            "example": 85000
+          },
+          "unit_cogs_snapshot": {
+            "type": "number",
+            "example": 22000
+          },
+          "commission_rate_snapshot": {
+            "type": "number",
+            "example": 0.05
+          }
+        },
+        "required": [
+          "order_item_id"
+        ]
+      },
+      "OverrideOrderDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Cập nhật phí hoàn hàng thực tế từ đơn vị vận chuyển"
+          },
+          "return_shipping_cost": {
+            "type": "number",
+            "example": 15000
+          },
+          "processing_fee_snap": {
+            "type": "number",
+            "example": 3000
+          },
+          "packaging_fee_snap": {
+            "type": "number",
+            "example": 2000
+          },
+          "other_program_fee_snap": {
+            "type": "number",
+            "example": 1500
+          },
+          "transaction_fee_rate_snap": {
+            "type": "number",
+            "example": 0.05
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverrideOrderItemDto"
+            }
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      }
+    }
+  }
+}
