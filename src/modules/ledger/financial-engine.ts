@@ -4,7 +4,7 @@ import { toVnRecognizedDate } from '../../common/utils/timezone.util';
 
 export interface OrderItemCalcInput {
   skuId: string;
-  categoryId: string;
+  categoryId: string | null;
   rawSkuName: string;
   quantity: number;
   actualUnitPrice: bigint;
@@ -25,7 +25,7 @@ export interface OrderFeeSnapshotInput {
 
 export interface CalculatedOrderItem {
   skuId: string;
-  categoryId: string;
+  categoryId: string | null;
   rawSkuName: string;
   quantity: number;
   actualUnitPrice: bigint;

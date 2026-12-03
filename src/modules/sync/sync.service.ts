@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { LedgerEntryType, LedgerScope, OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthenticatedPrincipal } from '../../common/decorators/current-user.decorator';
+import { toVnRecognizedDate } from '../../common/utils/timezone.util';
 import { LedgerService } from '../ledger/ledger.service';
-import { calculateOrderFinancials, OrderItemCalcInput } from '../ledger/financial-engine';
-import { SettingsService } from '../settings/settings.service';
+import { OrderItemCalcInput } from '../ledger/financial-engine';
 import {
   SyncBatchResponseDto,
   SyncErrorItemDto,
@@ -26,14 +26,13 @@ export class SyncService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledgerService: LedgerService,
-    private readonly settingsService: SettingsService,
   ) {}
 
   /**
-   * 3-Tier SKU / Product Resolution:
+   * 3-Tier Product / SKU Resolution:
    * Tier 1: skus.platform_sku_id
    * Tier 2: skus.seller_sku
-   * Tier 3: products.platform_product_id (product-level sync fallback)
+   * Tier 3: products.platform_product_id (v2 Product-Level primary path)
    */
   private async resolveSku(
     tx: Prisma.TransactionClient,
@@ -75,7 +74,7 @@ export class SyncService {
       }
     }
 
-    // Tier 3: Product-level lookup via platform_product_id (or fallback matching platformSkuId/sellerSku against products)
+    // Tier 3: Product-level lookup via platform_product_id
     const candidateProductIds = [
       platformProductId,
       platformSkuId,
@@ -93,22 +92,21 @@ export class SyncService {
       });
 
       if (product) {
-        // Prefer a SKU that already has a category assigned or matches platformProductId
         const chosenSku =
+          product.skus.find((s) => s.currentCogs > 0n) ??
           product.skus.find((s) => s.categoryId !== null) ??
           product.skus.find((s) => s.platformSkuId === product.platformProductId) ??
           product.skus[0];
 
         if (chosenSku) {
-          const effectiveCategoryId = chosenSku.categoryId ?? product.categoryId ?? null;
           return {
             ...chosenSku,
-            categoryId: effectiveCategoryId,
+            categoryId: chosenSku.categoryId ?? product.categoryId ?? null,
           };
         }
 
         // Product exists with 0 SKUs -> create a default product-level SKU on the fly
-        const createdDefaultSku = await tx.sku.create({
+        return tx.sku.create({
           data: {
             productId: product.id,
             categoryId: product.categoryId,
@@ -121,27 +119,25 @@ export class SyncService {
             isActive: product.isActive,
           },
         });
-        return createdDefaultSku;
       }
     }
 
     const label = platformProductId || sellerSku || platformSkuId || 'UNKNOWN';
     throw new SyncDomainError(
-      'SKU_NOT_FOUND',
-      `Sản phẩm / SKU '${label}' chưa tồn tại. Vui lòng sync màn hình Sản phẩm trước.`,
+      'PRODUCT_NOT_FOUND',
+      `Sản phẩm '${label}' chưa tồn tại. Vui lòng sync màn hình Sản phẩm trước.`,
     );
   }
 
   // ==========================================================================
-  // 1. POST /api/v1/sync/products
+  // 1. POST /api/v1/sync/products (v2 Product-Level)
   // ==========================================================================
 
   async syncProducts(
     dto: SyncProductsRequestDto,
-    principal: AuthenticatedPrincipal,
-    headerExtVersion?: string,
+    _principal: AuthenticatedPrincipal,
+    _headerExtVersion?: string,
   ): Promise<SyncBatchResponseDto> {
-    const extensionVersion = headerExtVersion || dto.extension_version;
     const errors: SyncErrorItemDto[] = [];
     let inserted = 0;
     let updated = 0;
@@ -207,6 +203,7 @@ export class SyncService {
               }));
 
             if (existingSku) {
+              // Never overwrite currentCogs or categoryId configured on Web App
               await tx.sku.update({
                 where: { id: existingSku.id },
                 data: {
@@ -264,48 +261,31 @@ export class SyncService {
   }
 
   // ==========================================================================
-  // 2. POST /api/v1/sync/orders
+  // 2. POST /api/v1/sync/orders (v2 Order List: ID, Status, Items & COGS)
   // ==========================================================================
 
   async syncOrders(
     dto: SyncOrdersRequestDto,
-    principal: AuthenticatedPrincipal,
-    headerExtVersion?: string,
+    _principal: AuthenticatedPrincipal,
+    _headerExtVersion?: string,
   ): Promise<SyncBatchResponseDto> {
-    const extensionVersion = headerExtVersion || dto.extension_version;
     const errors: SyncErrorItemDto[] = [];
     let inserted = 0;
     let updated = 0;
 
-    // Fetch active fee config once for the batch (used for newly inserted orders)
-    let activeFeeConfig: Awaited<ReturnType<SettingsService['getActiveFeeConfigRaw']>> | null =
-      null;
-    try {
-      activeFeeConfig = await this.settingsService.getActiveFeeConfigRaw();
-    } catch {
-      activeFeeConfig = null;
-    }
-
-    const commissionRateByCategory = new Map<string, Prisma.Decimal>();
-    if (activeFeeConfig) {
-      for (const cr of activeFeeConfig.commissionRates) {
-        commissionRateByCategory.set(cr.categoryId, cr.commissionRate);
-      }
-    }
-
     for (const orderInput of dto.orders) {
       try {
         const outcome = await this.prisma.$transaction(async (tx) => {
-          const existingOrder = await tx.order.findUnique({
-            where: { platformOrderId: orderInput.platform_order_id },
-          });
-
           if (!orderInput.ordered_at) {
             throw new SyncDomainError(
               'MISSING_ORDERED_AT',
               `Đơn hàng '${orderInput.platform_order_id}' thiếu thời gian đặt hàng (ordered_at).`,
             );
           }
+
+          const existingOrder = await tx.order.findUnique({
+            where: { platformOrderId: orderInput.platform_order_id },
+          });
 
           const orderedAt = new Date(orderInput.ordered_at);
           const completedAt = orderInput.completed_at
@@ -317,65 +297,190 @@ export class SyncService {
 
           // ---- EXISTING ORDER UPDATE ----
           if (existingOrder) {
-            // Whether isManualOverride is true or false, never retroactively mutate snapshotted prices/fees/COGS.
-            // Update lifecycle status & timestamps and trigger state machine ledger transition.
+            const hasIncomingSettlement =
+              orderInput.revenue !== undefined && orderInput.revenue !== null;
+
+            let newCogsTotal = existingOrder.cogsTotal;
+            let newRevenueTotal = existingOrder.revenueTotal;
+            let newGrossAmount = existingOrder.grossAmount;
+            let newCommissionFeeTotal = existingOrder.commissionFeeTotal;
+            let newTransactionFeeTotal = existingOrder.transactionFeeTotal;
+            let newFixedFeeTotal = existingOrder.fixedFeeTotal;
+            let newSettlementStatus = existingOrder.settlementStatus;
+            let newSettlementSyncedAt = existingOrder.settlementSyncedAt;
+            let newNetProfit = existingOrder.netProfit;
+            let hasZeroCogsWarning = existingOrder.hasZeroCogsWarning;
+
+            if (!existingOrder.isManualOverride) {
+              if (orderInput.items.length > 0 && tx.orderItem) {
+                const resolvedItems: OrderItemCalcInput[] = [];
+                let computedCogs = 0n;
+                let zeroWarn = false;
+
+                for (const item of orderInput.items) {
+                  const sku = await this.resolveSku(tx, {
+                    platformSkuId: item.platform_sku_id,
+                    sellerSku: item.seller_sku,
+                    platformProductId: item.platform_product_id ?? item.product_id,
+                  });
+                  const lineCogs = sku.currentCogs * BigInt(item.quantity);
+                  computedCogs += lineCogs;
+                  if (sku.currentCogs === 0n) zeroWarn = true;
+
+                  resolvedItems.push({
+                    skuId: sku.id,
+                    categoryId: sku.categoryId,
+                    rawSkuName:
+                      item.raw_sku_name?.trim() ||
+                      item.product_name?.trim() ||
+                      sku.variantName ||
+                      sku.sellerSku,
+                    quantity: item.quantity,
+                    actualUnitPrice: BigInt(item.actual_unit_price ?? 0),
+                    unitCogsSnapshot: sku.currentCogs,
+                    commissionRateSnapshot: new Prisma.Decimal('0.0000'),
+                  });
+                }
+
+                newCogsTotal = computedCogs;
+                hasZeroCogsWarning = zeroWarn;
+
+                await tx.orderItem.deleteMany({ where: { orderId: existingOrder.id } });
+                await tx.orderItem.createMany({
+                  data: resolvedItems.map((ri) => ({
+                    orderId: existingOrder.id,
+                    skuId: ri.skuId,
+                    categoryId: ri.categoryId,
+                    rawSkuName: ri.rawSkuName,
+                    quantity: ri.quantity,
+                    actualUnitPrice: ri.actualUnitPrice,
+                    unitCogsSnapshot: ri.unitCogsSnapshot,
+                    commissionRateSnapshot: new Prisma.Decimal('0.0000'),
+                    lineRevenue: ri.actualUnitPrice * BigInt(ri.quantity),
+                    lineCogs: ri.unitCogsSnapshot * BigInt(ri.quantity),
+                    lineCommissionFee: 0n,
+                  })),
+                });
+              }
+
+              // Apply incoming inline settlement if revenue is provided; never overwrite existing settlement with null
+              if (hasIncomingSettlement) {
+                newRevenueTotal = BigInt(orderInput.revenue!);
+                newCommissionFeeTotal = 0n;
+                newTransactionFeeTotal = 0n;
+                newFixedFeeTotal =
+                  orderInput.total_fees !== undefined && orderInput.total_fees !== null
+                    ? BigInt(orderInput.total_fees)
+                    : existingOrder.fixedFeeTotal;
+                newGrossAmount =
+                  orderInput.gross_amount !== undefined && orderInput.gross_amount !== null
+                    ? BigInt(orderInput.gross_amount)
+                    : existingOrder.grossAmount;
+                newSettlementStatus =
+                  orderInput.settlement_status !== undefined
+                    ? orderInput.settlement_status
+                    : existingOrder.settlementStatus;
+                newSettlementSyncedAt = new Date();
+                newNetProfit =
+                  newRevenueTotal - newCogsTotal - existingOrder.returnShippingCost;
+              } else if (existingOrder.settlementSyncedAt !== null) {
+                // Keep existing settlement financials; recalculate profit if COGS changed
+                newNetProfit =
+                  existingOrder.revenueTotal -
+                  newCogsTotal -
+                  existingOrder.returnShippingCost;
+              }
+            }
+
             const updatedOrder = await tx.order.update({
               where: { id: existingOrder.id },
               data: {
                 status: orderInput.status,
+                orderedAt,
                 completedAt: completedAt ?? existingOrder.completedAt,
                 refundedAt: refundedAt ?? existingOrder.refundedAt,
                 returnReason: orderInput.return_reason ?? existingOrder.returnReason,
+                revenueTotal: newRevenueTotal,
+                grossAmount: newGrossAmount,
+                cogsTotal: newCogsTotal,
+                commissionFeeTotal: newCommissionFeeTotal,
+                transactionFeeTotal: newTransactionFeeTotal,
+                fixedFeeTotal: newFixedFeeTotal,
+                netProfit: newNetProfit,
+                settlementStatus: newSettlementStatus,
+                settlementSyncedAt: newSettlementSyncedAt,
+                hasZeroCogsWarning,
               },
             });
 
-            if (existingOrder.status !== orderInput.status) {
-              await this.ledgerService.applyStatusTransition(
-                tx,
-                updatedOrder.id,
-                existingOrder.status,
-                orderInput.status,
-                {
-                  orderedAt: updatedOrder.orderedAt,
-                  refundedAt: updatedOrder.refundedAt,
-                  revenueTotal: updatedOrder.revenueTotal,
-                  cogsTotal: updatedOrder.cogsTotal,
-                  commissionFeeTotal: updatedOrder.commissionFeeTotal,
-                  transactionFeeTotal: updatedOrder.transactionFeeTotal,
-                  fixedFeeTotal: updatedOrder.fixedFeeTotal,
-                  returnShippingCost: updatedOrder.returnShippingCost,
-                  netProfit: updatedOrder.netProfit,
-                },
-              );
+            // Sync financial_ledger_entries
+            const hasRecognizedFinancials =
+              updatedOrder.settlementSyncedAt !== null ||
+              updatedOrder.revenueTotal !== 0n;
+
+            if (hasRecognizedFinancials) {
+              if (!existingOrder.isManualOverride && hasIncomingSettlement && tx.financialLedgerEntry) {
+                await this.upsertSettlementLedgerEntry(
+                  tx,
+                  updatedOrder,
+                  'Updated from inline order settlement sync',
+                );
+              } else if (existingOrder.status !== orderInput.status) {
+                await this.ledgerService.applyStatusTransition(
+                  tx,
+                  updatedOrder.id,
+                  existingOrder.status,
+                  orderInput.status,
+                  {
+                    orderedAt: updatedOrder.orderedAt,
+                    refundedAt: updatedOrder.refundedAt,
+                    revenueTotal: updatedOrder.revenueTotal,
+                    cogsTotal: updatedOrder.cogsTotal,
+                    commissionFeeTotal: updatedOrder.commissionFeeTotal,
+                    transactionFeeTotal: updatedOrder.transactionFeeTotal,
+                    fixedFeeTotal: updatedOrder.fixedFeeTotal,
+                    returnShippingCost: updatedOrder.returnShippingCost,
+                    netProfit: updatedOrder.netProfit,
+                  },
+                );
+              } else if (
+                updatedOrder.settlementSyncedAt !== null &&
+                newCogsTotal !== existingOrder.cogsTotal &&
+                tx.financialLedgerEntry
+              ) {
+                await tx.financialLedgerEntry.updateMany({
+                  where: {
+                    orderId: updatedOrder.id,
+                    entryType: LedgerEntryType.ORDER_RECOGNITION,
+                    isVoided: false,
+                  },
+                  data: {
+                    cogsDelta: updatedOrder.cogsTotal,
+                    profitDelta: updatedOrder.netProfit,
+                  },
+                });
+              }
             }
 
             return 'updated';
           }
 
-          // ---- NEW ORDER CREATION ----
-          if (!activeFeeConfig) {
-            throw new SyncDomainError(
-              'FEE_CONFIG_NOT_FOUND',
-              'Chưa có cấu hình biểu phí active. Vui lòng thiết lập biểu phí trước khi sync đơn hàng.',
-            );
-          }
-
+          // ---- NEW ORDER CREATION (v2 Product-Level + COGS + optional inline settlement) ----
           const itemCalcInputs: OrderItemCalcInput[] = [];
+          let totalCogs = 0n;
+          let hasZeroCogsWarning = false;
+
           for (const item of orderInput.items) {
             const sku = await this.resolveSku(tx, {
               platformSkuId: item.platform_sku_id,
               sellerSku: item.seller_sku,
               platformProductId: item.platform_product_id ?? item.product_id,
             });
-            if (!sku.categoryId) {
-              throw new SyncDomainError(
-                'SKU_MISSING_CATEGORY',
-                `SKU '${sku.sellerSku}' chưa được gán nhóm ngành hàng trên Web App.`,
-              );
-            }
 
-            const commissionRate =
-              commissionRateByCategory.get(sku.categoryId) ?? new Prisma.Decimal('0.0000');
+            if (sku.currentCogs === 0n) {
+              hasZeroCogsWarning = true;
+            }
+            totalCogs += sku.currentCogs * BigInt(item.quantity);
 
             itemCalcInputs.push({
               skuId: sku.id,
@@ -386,20 +491,31 @@ export class SyncService {
                 sku.variantName ||
                 sku.sellerSku,
               quantity: item.quantity,
-              actualUnitPrice: BigInt(item.actual_unit_price),
-              unitCogsSnapshot: sku.currentCogs, // 0 is allowed -> sets hasZeroCogsWarning
-              commissionRateSnapshot: commissionRate,
+              actualUnitPrice: BigInt(item.actual_unit_price ?? 0),
+              unitCogsSnapshot: sku.currentCogs,
+              commissionRateSnapshot: new Prisma.Decimal('0.0000'),
             });
           }
 
-          const financials = calculateOrderFinancials(itemCalcInputs, {
-            transactionFeeRateSnap: activeFeeConfig.transactionFeeRate,
-            processingFeeSnap: activeFeeConfig.processingFee,
-            packagingFeeSnap: activeFeeConfig.packagingFee,
-            otherProgramRateSnap: activeFeeConfig.otherProgramRate,
-            otherProgramFixedSnap: activeFeeConfig.otherProgramFixed,
-            returnShippingCost: 0n,
-          });
+          const hasInlineSettlement =
+            orderInput.revenue !== undefined && orderInput.revenue !== null;
+          const revenueTotal = hasInlineSettlement ? BigInt(orderInput.revenue!) : 0n;
+          const fixedFeeTotal =
+            hasInlineSettlement &&
+            orderInput.total_fees !== undefined &&
+            orderInput.total_fees !== null
+              ? BigInt(orderInput.total_fees)
+              : 0n;
+          const grossAmount =
+            orderInput.gross_amount !== undefined && orderInput.gross_amount !== null
+              ? BigInt(orderInput.gross_amount)
+              : null;
+          const settlementStatus =
+            orderInput.settlement_status !== undefined
+              ? orderInput.settlement_status
+              : null;
+          const settlementSyncedAt = hasInlineSettlement ? new Date() : null;
+          const netProfit = hasInlineSettlement ? revenueTotal - totalCogs : 0n;
 
           const createdOrder = await tx.order.create({
             data: {
@@ -409,56 +525,48 @@ export class SyncService {
               completedAt,
               refundedAt,
               returnReason: orderInput.return_reason ?? null,
-              feeConfigId: activeFeeConfig.id,
-              transactionFeeRateSnap: activeFeeConfig.transactionFeeRate,
-              processingFeeSnap: activeFeeConfig.processingFee,
-              packagingFeeSnap: activeFeeConfig.packagingFee,
-              otherProgramRateSnap: activeFeeConfig.otherProgramRate,
-              otherProgramFixedSnap: activeFeeConfig.otherProgramFixed,
-              otherProgramFeeSnap: financials.otherProgramFeeSnap,
-              revenueTotal: financials.revenueTotal,
-              cogsTotal: financials.cogsTotal,
-              commissionFeeTotal: financials.commissionFeeTotal,
-              transactionFeeTotal: financials.transactionFeeTotal,
-              fixedFeeTotal: financials.fixedFeeTotal,
-              returnShippingCost: financials.returnShippingCost,
-              netProfit: financials.netProfit,
+              transactionFeeRateSnap: new Prisma.Decimal('0.0000'),
+              processingFeeSnap: 0n,
+              packagingFeeSnap: 0n,
+              otherProgramRateSnap: new Prisma.Decimal('0.0000'),
+              otherProgramFixedSnap: 0n,
+              otherProgramFeeSnap: 0n,
+              revenueTotal,
+              grossAmount,
+              cogsTotal: totalCogs,
+              commissionFeeTotal: 0n,
+              transactionFeeTotal: 0n,
+              fixedFeeTotal,
+              returnShippingCost: 0n,
+              netProfit,
+              settlementStatus,
+              settlementSyncedAt,
               isManualOverride: false,
-              hasZeroCogsWarning: financials.hasZeroCogsWarning,
+              hasZeroCogsWarning,
               items: {
-                create: financials.items.map((fi) => ({
+                create: itemCalcInputs.map((fi) => ({
                   skuId: fi.skuId,
                   categoryId: fi.categoryId,
                   rawSkuName: fi.rawSkuName,
                   quantity: fi.quantity,
                   actualUnitPrice: fi.actualUnitPrice,
                   unitCogsSnapshot: fi.unitCogsSnapshot,
-                  commissionRateSnapshot: fi.commissionRateSnapshot,
-                  lineRevenue: fi.lineRevenue,
-                  lineCogs: fi.lineCogs,
-                  lineCommissionFee: fi.lineCommissionFee,
+                  commissionRateSnapshot: new Prisma.Decimal('0.0000'),
+                  lineRevenue: fi.actualUnitPrice * BigInt(fi.quantity),
+                  lineCogs: fi.unitCogsSnapshot * BigInt(fi.quantity),
+                  lineCommissionFee: 0n,
                 })),
               },
             },
           });
 
-          await this.ledgerService.applyStatusTransition(
-            tx,
-            createdOrder.id,
-            null,
-            createdOrder.status,
-            {
-              orderedAt: createdOrder.orderedAt,
-              refundedAt: createdOrder.refundedAt,
-              revenueTotal: createdOrder.revenueTotal,
-              cogsTotal: createdOrder.cogsTotal,
-              commissionFeeTotal: createdOrder.commissionFeeTotal,
-              transactionFeeTotal: createdOrder.transactionFeeTotal,
-              fixedFeeTotal: createdOrder.fixedFeeTotal,
-              returnShippingCost: createdOrder.returnShippingCost,
-              netProfit: createdOrder.netProfit,
-            },
-          );
+          if (hasInlineSettlement && tx.financialLedgerEntry) {
+            await this.upsertSettlementLedgerEntry(
+              tx,
+              createdOrder,
+              'Recognized from inline order settlement sync',
+            );
+          }
 
           return 'inserted';
         });
@@ -480,6 +588,79 @@ export class SyncService {
       updated,
       errors,
     });
+  }
+
+  /**
+   * Idempotently creates or updates the ORDER_RECOGNITION ledger entry for an order
+   * using TikTok settlement revenue, total_fees, COGS, and UTC+7 recognized_date.
+   */
+  private async upsertSettlementLedgerEntry(
+    tx: Prisma.TransactionClient,
+    order: {
+      id: string;
+      status: OrderStatus;
+      orderedAt: Date;
+      refundedAt: Date | null;
+      revenueTotal: bigint;
+      cogsTotal: bigint;
+      fixedFeeTotal: bigint;
+      returnShippingCost: bigint;
+      netProfit: bigint;
+    },
+    note: string,
+  ): Promise<void> {
+    const scope =
+      order.status === OrderStatus.SHIPPING
+        ? LedgerScope.EXPECTED
+        : LedgerScope.ACTUAL;
+    const recognizedDate = toVnRecognizedDate(
+      order.status === OrderStatus.RETURNED
+        ? (order.refundedAt ?? order.orderedAt)
+        : order.orderedAt,
+    );
+
+    const existingLedger = await tx.financialLedgerEntry.findFirst({
+      where: {
+        orderId: order.id,
+        entryType: LedgerEntryType.ORDER_RECOGNITION,
+        isVoided: false,
+      },
+    });
+
+    if (existingLedger) {
+      await tx.financialLedgerEntry.update({
+        where: { id: existingLedger.id },
+        data: {
+          scope,
+          recognizedDate,
+          revenueDelta: order.revenueTotal,
+          cogsDelta: order.cogsTotal,
+          commissionFeeDelta: 0n,
+          transactionFeeDelta: 0n,
+          fixedFeeDelta: order.fixedFeeTotal,
+          returnShippingCostDelta: order.returnShippingCost,
+          profitDelta: order.netProfit,
+          note,
+        },
+      });
+    } else {
+      await tx.financialLedgerEntry.create({
+        data: {
+          orderId: order.id,
+          scope,
+          entryType: LedgerEntryType.ORDER_RECOGNITION,
+          recognizedDate,
+          revenueDelta: order.revenueTotal,
+          cogsDelta: order.cogsTotal,
+          commissionFeeDelta: 0n,
+          transactionFeeDelta: 0n,
+          fixedFeeDelta: order.fixedFeeTotal,
+          returnShippingCostDelta: order.returnShippingCost,
+          profitDelta: order.netProfit,
+          note,
+        },
+      });
+    }
   }
 
   private buildSyncResponse(params: {

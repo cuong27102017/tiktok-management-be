@@ -453,54 +453,6 @@
         ]
       }
     },
-    "/api/v1/settings/fees": {
-      "get": {
-        "operationId": "SettingsController_getFeeSettings",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "jwt": []
-          }
-        ],
-        "summary": "Get active fee configuration and full version history",
-        "tags": [
-          "Settings"
-        ]
-      },
-      "post": {
-        "operationId": "SettingsController_createFeeConfig",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateFeeConfigDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "jwt": []
-          }
-        ],
-        "summary": "Create a new active fee configuration version (applies to future orders only)",
-        "tags": [
-          "Settings"
-        ]
-      }
-    },
     "/api/v1/sync/products": {
       "post": {
         "operationId": "SyncController_syncProducts",
@@ -611,7 +563,7 @@
             "api-token": []
           }
         ],
-        "summary": "Batch upsert orders, snapshot COGS/fees, and post ledger entries (max 100/req, partial success)",
+        "summary": "Batch upsert orders, compute COGS, and sync inline settlement revenue/fees/profit (max 100/req, partial success)",
         "tags": [
           "Sync"
         ]
@@ -994,76 +946,6 @@
           }
         }
       },
-      "CategoryCommissionRateInputDto": {
-        "type": "object",
-        "properties": {
-          "category_id": {
-            "type": "string",
-            "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-          },
-          "commission_rate": {
-            "type": "number",
-            "example": 0.05,
-            "description": "Commission rate as decimal (e.g. 0.0500 = 5%)"
-          }
-        },
-        "required": [
-          "category_id",
-          "commission_rate"
-        ]
-      },
-      "CreateFeeConfigDto": {
-        "type": "object",
-        "properties": {
-          "transaction_fee_rate": {
-            "type": "number",
-            "example": 0.05,
-            "description": "Transaction fee rate as decimal (NUMERIC(5,4))"
-          },
-          "processing_fee": {
-            "type": "number",
-            "example": 3000,
-            "description": "Order processing fee in VNĐ (integer)"
-          },
-          "packaging_fee": {
-            "type": "number",
-            "example": 2000,
-            "description": "Packaging fee in VNĐ (integer)"
-          },
-          "other_program_rate": {
-            "type": "number",
-            "example": 0.02,
-            "default": 0,
-            "description": "Other program % fee (e.g. Freeship Xtra)"
-          },
-          "other_program_fixed": {
-            "type": "number",
-            "example": 0,
-            "default": 0,
-            "description": "Other program fixed fee in VNĐ"
-          },
-          "effective_from": {
-            "type": "string",
-            "example": "2026-12-01T00:00:00+07:00"
-          },
-          "note": {
-            "type": "string",
-            "example": "Cập nhật biểu phí TikTok Shop tháng 12/2026"
-          },
-          "commission_rates": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CategoryCommissionRateInputDto"
-            }
-          }
-        },
-        "required": [
-          "transaction_fee_rate",
-          "processing_fee",
-          "packaging_fee",
-          "commission_rates"
-        ]
-      },
       "SyncSkuInputDto": {
         "type": "object",
         "properties": {
@@ -1250,13 +1132,13 @@
             "example": 1
           },
           "actual_unit_price": {
-            "type": "number",
-            "example": 89000
+            "type": "object",
+            "example": 89000,
+            "nullable": true
           }
         },
         "required": [
-          "quantity",
-          "actual_unit_price"
+          "quantity"
         ]
       },
       "SyncOrderInputDto": {
@@ -1294,6 +1176,30 @@
             "type": "object",
             "example": null,
             "nullable": true
+          },
+          "revenue": {
+            "type": "object",
+            "example": 88015,
+            "nullable": true,
+            "description": "Actual settlement revenue from TikTok (signed integer VND); null if not yet settled"
+          },
+          "total_fees": {
+            "type": "object",
+            "example": 20985,
+            "nullable": true,
+            "description": "Total TikTok platform fees (non-negative integer VND)"
+          },
+          "gross_amount": {
+            "type": "object",
+            "example": 109000,
+            "nullable": true,
+            "description": "Gross earning amount before fees (VND)"
+          },
+          "settlement_status": {
+            "type": "object",
+            "example": 1,
+            "nullable": true,
+            "description": "TikTok settlement status (1: Pending, 2: Settled)"
           },
           "items": {
             "type": "array",

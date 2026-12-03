@@ -135,10 +135,11 @@ export class SyncOrderItemInputDto {
   @Min(1)
   quantity: number;
 
-  @ApiProperty({ example: 89000 })
+  @ApiPropertyOptional({ example: 89000, nullable: true })
+  @IsOptional()
   @IsInt()
   @Min(0)
-  actual_unit_price: number;
+  actual_unit_price?: number | null;
 }
 
 export class SyncOrderInputDto {
@@ -170,6 +171,43 @@ export class SyncOrderInputDto {
   @IsOptional()
   @IsString()
   return_reason?: string | null;
+
+  @ApiPropertyOptional({
+    example: 88015,
+    nullable: true,
+    description: 'Actual settlement revenue from TikTok (signed integer VND); null if not yet settled',
+  })
+  @IsOptional()
+  @IsInt()
+  revenue?: number | null;
+
+  @ApiPropertyOptional({
+    example: 20985,
+    nullable: true,
+    description: 'Total TikTok platform fees (non-negative integer VND)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  total_fees?: number | null;
+
+  @ApiPropertyOptional({
+    example: 109000,
+    nullable: true,
+    description: 'Gross earning amount before fees (VND)',
+  })
+  @IsOptional()
+  @IsInt()
+  gross_amount?: number | null;
+
+  @ApiPropertyOptional({
+    example: 1,
+    nullable: true,
+    description: 'TikTok settlement status (1: Pending, 2: Settled)',
+  })
+  @IsOptional()
+  @IsInt()
+  settlement_status?: number | null;
 
   @ApiProperty({ type: [SyncOrderItemInputDto] })
   @IsArray()

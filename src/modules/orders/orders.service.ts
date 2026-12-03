@@ -80,12 +80,18 @@ export class OrdersService {
         refunded_at: formatIsoVn(o.refundedAt),
         return_reason: o.returnReason,
         revenue_total: toNumber(o.revenueTotal),
+        gross_amount: o.grossAmount !== null ? toNumber(o.grossAmount) : null,
         cogs_total: toNumber(o.cogsTotal),
         commission_fee_total: toNumber(o.commissionFeeTotal),
         transaction_fee_total: toNumber(o.transactionFeeTotal),
         fixed_fee_total: toNumber(o.fixedFeeTotal),
+        total_fees: toNumber(
+          o.commissionFeeTotal + o.transactionFeeTotal + o.fixedFeeTotal,
+        ),
         return_shipping_cost: toNumber(o.returnShippingCost),
         net_profit: toNumber(o.netProfit),
+        settlement_status: o.settlementStatus,
+        settlement_synced_at: formatIsoVn(o.settlementSyncedAt),
         is_manual_override: o.isManualOverride,
         has_zero_cogs_warning: o.hasZeroCogsWarning,
         items: o.items.map((i) => ({
@@ -146,10 +152,13 @@ export class OrdersService {
       completed_at: formatIsoVn(order.completedAt),
       refunded_at: formatIsoVn(order.refundedAt),
       return_reason: order.returnReason,
+      settlement_status: order.settlementStatus,
+      settlement_synced_at: formatIsoVn(order.settlementSyncedAt),
       is_manual_override: order.isManualOverride,
       has_zero_cogs_warning: order.hasZeroCogsWarning,
       formula_breakdown: {
         revenue_total: toNumber(order.revenueTotal),
+        gross_amount: order.grossAmount !== null ? toNumber(order.grossAmount) : null,
         cogs_total: toNumber(order.cogsTotal),
         commission_fee_total: toNumber(order.commissionFeeTotal),
         transaction_fee_rate_snap: decimalToNumber(order.transactionFeeRateSnap),
@@ -160,6 +169,11 @@ export class OrdersService {
         other_program_fixed_snap: toNumber(order.otherProgramFixedSnap),
         other_program_fee_snap: toNumber(order.otherProgramFeeSnap),
         fixed_fee_total: toNumber(order.fixedFeeTotal),
+        total_fees: toNumber(
+          order.commissionFeeTotal +
+            order.transactionFeeTotal +
+            order.fixedFeeTotal,
+        ),
         return_shipping_cost: toNumber(order.returnShippingCost),
         net_profit: toNumber(order.netProfit),
       },

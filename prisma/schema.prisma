@@ -29,12 +29,6 @@ enum LedgerEntryType {
   MANUAL_ADJUSTMENT
 }
 
-enum SyncEntityType {
-  PRODUCTS
-  PROMOTIONS
-  ORDERS
-}
-
 // ============================================================================
 // AUTH, RBAC & API TOKENS
 // ============================================================================
@@ -85,13 +79,11 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  role           Role            @relation(fields: [roleId], references: [id])
-  refreshTokens  RefreshToken[]
-  apiTokens      ApiToken[]
-  cogsHistories  CogsHistory[]
-  feeConfigs     FeeConfig[]
-  orderAudits    OrderAuditLog[]
-  syncLogs       SyncLog[]
+  role          Role            @relation(fields: [roleId], references: [id])
+  refreshTokens RefreshToken[]
+  apiTokens     ApiToken[]
+  cogsHistories CogsHistory[]
+  orderAudits   OrderAuditLog[]
 
   @@index([roleId])
   @@map("users")
@@ -123,8 +115,7 @@ model ApiToken {
   revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  syncLogs SyncLog[]
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("api_tokens")
@@ -143,10 +134,9 @@ model ProductCategory {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  products        Product[]
-  skus            Sku[]
-  commissionRates CategoryCommissionRate[]
-  orderItems      OrderItem[]
+  products   Product[]
+  skus       Sku[]
+  orderItems OrderItem[]
 
   @@map("product_categories")
 }
@@ -181,11 +171,10 @@ model Sku {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  product        Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
-  category       ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  cogsHistory    CogsHistory[]
-  promotionItems PromotionItem[]
-  orderItems     OrderItem[]
+  product     Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category    ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  cogsHistory CogsHistory[]
+  orderItems  OrderItem[]
 
   @@index([productId])
   @@index([categoryId])
@@ -209,80 +198,6 @@ model CogsHistory {
 }
 
 // ============================================================================
-// VERSIONED FEE SETTINGS
-// ============================================================================
-
-model FeeConfig {
-  id                 String   @id @default(uuid()) @db.Uuid
-  version            Int      @unique
-  isActive           Boolean  @default(false) @map("is_active")
-  transactionFeeRate Decimal  @map("transaction_fee_rate") @db.Decimal(5, 4)
-  processingFee      BigInt   @map("processing_fee") @db.BigInt
-  packagingFee       BigInt   @map("packaging_fee") @db.BigInt
-  otherProgramRate   Decimal  @default(0) @map("other_program_rate") @db.Decimal(5, 4)
-  otherProgramFixed  BigInt   @default(0) @map("other_program_fixed") @db.BigInt
-  effectiveFrom      DateTime @default(now()) @map("effective_from") @db.Timestamptz(6)
-  note               String?  @db.Text
-  createdById        String?  @map("created_by_id") @db.Uuid
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  createdBy       User?                    @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  commissionRates CategoryCommissionRate[]
-  orders          Order[]
-
-  @@index([isActive])
-  @@map("fee_configs")
-}
-
-model CategoryCommissionRate {
-  id             String  @id @default(uuid()) @db.Uuid
-  feeConfigId    String  @map("fee_config_id") @db.Uuid
-  categoryId     String  @map("category_id") @db.Uuid
-  commissionRate Decimal @map("commission_rate") @db.Decimal(5, 4)
-
-  feeConfig FeeConfig       @relation(fields: [feeConfigId], references: [id], onDelete: Cascade)
-  category  ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-
-  @@unique([feeConfigId, categoryId])
-  @@index([categoryId])
-  @@map("category_commission_rates")
-}
-
-// ============================================================================
-// PROMOTIONS
-// ============================================================================
-
-model Promotion {
-  id              String   @id @default(uuid()) @db.Uuid
-  platformPromoId String   @unique @map("platform_promo_id") @db.VarChar(100)
-  name            String   @db.VarChar(255)
-  promoType       String   @map("promo_type") @db.VarChar(80)
-  startAt         DateTime @map("start_at") @db.Timestamptz(6)
-  endAt           DateTime @map("end_at") @db.Timestamptz(6)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  items PromotionItem[]
-
-  @@index([startAt, endAt])
-  @@map("promotions")
-}
-
-model PromotionItem {
-  id          String @id @default(uuid()) @db.Uuid
-  promotionId String @map("promotion_id") @db.Uuid
-  skuId       String @map("sku_id") @db.Uuid
-  promoPrice  BigInt @map("promo_price") @db.BigInt
-
-  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
-  sku       Sku       @relation(fields: [skuId], references: [id], onDelete: Cascade)
-
-  @@unique([promotionId, skuId])
-  @@index([skuId])
-  @@map("promotion_items")
-}
-
-// ============================================================================
 // ORDERS, ITEMS, AUDIT & FINANCIAL LEDGER
 // ============================================================================
 
@@ -295,23 +210,27 @@ model Order {
   refundedAt            DateTime?   @map("refunded_at") @db.Timestamptz(6)
   returnReason          String?     @map("return_reason") @db.Text
 
-  // Fee snapshots captured at creation
-  feeConfigId            String?  @map("fee_config_id") @db.Uuid
-  transactionFeeRateSnap Decimal  @map("transaction_fee_rate_snap") @db.Decimal(5, 4)
-  processingFeeSnap      BigInt   @map("processing_fee_snap") @db.BigInt
-  packagingFeeSnap       BigInt   @map("packaging_fee_snap") @db.BigInt
+  // Fee snapshots
+  transactionFeeRateSnap Decimal  @default(0) @map("transaction_fee_rate_snap") @db.Decimal(5, 4)
+  processingFeeSnap      BigInt   @default(0) @map("processing_fee_snap") @db.BigInt
+  packagingFeeSnap       BigInt   @default(0) @map("packaging_fee_snap") @db.BigInt
   otherProgramRateSnap   Decimal  @default(0) @map("other_program_rate_snap") @db.Decimal(5, 4)
   otherProgramFixedSnap  BigInt   @default(0) @map("other_program_fixed_snap") @db.BigInt
-  otherProgramFeeSnap    BigInt   @map("other_program_fee_snap") @db.BigInt
+  otherProgramFeeSnap    BigInt   @default(0) @map("other_program_fee_snap") @db.BigInt
 
   // Calculated totals (VNĐ integer)
-  revenueTotal        BigInt @map("revenue_total") @db.BigInt
-  cogsTotal           BigInt @map("cogs_total") @db.BigInt
-  commissionFeeTotal  BigInt @map("commission_fee_total") @db.BigInt
-  transactionFeeTotal BigInt @map("transaction_fee_total") @db.BigInt
-  fixedFeeTotal       BigInt @map("fixed_fee_total") @db.BigInt
-  returnShippingCost  BigInt @default(0) @map("return_shipping_cost") @db.BigInt
-  netProfit           BigInt @map("net_profit") @db.BigInt
+  revenueTotal        BigInt    @map("revenue_total") @db.BigInt
+  grossAmount         BigInt?   @map("gross_amount") @db.BigInt
+  cogsTotal           BigInt    @map("cogs_total") @db.BigInt
+  commissionFeeTotal  BigInt    @map("commission_fee_total") @db.BigInt
+  transactionFeeTotal BigInt    @map("transaction_fee_total") @db.BigInt
+  fixedFeeTotal       BigInt    @map("fixed_fee_total") @db.BigInt
+  returnShippingCost  BigInt    @default(0) @map("return_shipping_cost") @db.BigInt
+  netProfit           BigInt    @map("net_profit") @db.BigInt
+
+  // Settlement sync metadata (v2 - synced from /api/v1/sync/order-settlements)
+  settlementStatus   Int?      @map("settlement_status")
+  settlementSyncedAt DateTime? @map("settlement_synced_at") @db.Timestamptz(6)
 
   isManualOverride   Boolean @default(false) @map("is_manual_override")
   hasZeroCogsWarning Boolean @default(false) @map("has_zero_cogs_warning")
@@ -319,7 +238,6 @@ model Order {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  feeConfig     FeeConfig?             @relation(fields: [feeConfigId], references: [id], onDelete: SetNull)
   items         OrderItem[]
   ledgerEntries FinancialLedgerEntry[]
   auditLogs     OrderAuditLog[]
@@ -334,7 +252,7 @@ model OrderItem {
   id                     String  @id @default(uuid()) @db.Uuid
   orderId                String  @map("order_id") @db.Uuid
   skuId                  String  @map("sku_id") @db.Uuid
-  categoryId             String  @map("category_id") @db.Uuid
+  categoryId             String? @map("category_id") @db.Uuid
   rawSkuName             String  @map("raw_sku_name") @db.VarChar(255)
   quantity               Int
   actualUnitPrice        BigInt  @map("actual_unit_price") @db.BigInt
@@ -344,9 +262,9 @@ model OrderItem {
   lineCogs               BigInt  @map("line_cogs") @db.BigInt
   lineCommissionFee      BigInt  @map("line_commission_fee") @db.BigInt
 
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  sku      Sku             @relation(fields: [skuId], references: [id])
-  category ProductCategory @relation(fields: [categoryId], references: [id])
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sku      Sku              @relation(fields: [skuId], references: [id])
+  category ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
   @@index([skuId])
@@ -392,29 +310,4 @@ model FinancialLedgerEntry {
   @@index([recognizedDate, scope, isVoided])
   @@index([orderId])
   @@map("financial_ledger_entries")
-}
-
-// ============================================================================
-// SYNC LOGS
-// ============================================================================
-
-model SyncLog {
-  id                String         @id @default(uuid()) @db.Uuid
-  entityType        SyncEntityType @map("entity_type")
-  extensionVersion  String         @map("extension_version") @db.VarChar(50)
-  triggeredByUserId String?        @map("triggered_by_user_id") @db.Uuid
-  apiTokenId        String?        @map("api_token_id") @db.Uuid
-  total             Int
-  successCount      Int            @map("success_count")
-  failedCount       Int            @map("failed_count")
-  insertedCount     Int            @map("inserted_count")
-  updatedCount      Int            @map("updated_count")
-  errorDetails      Json?          @map("error_details") @db.JsonB
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  triggeredByUser User?     @relation(fields: [triggeredByUserId], references: [id], onDelete: SetNull)
-  apiToken        ApiToken? @relation(fields: [apiTokenId], references: [id], onDelete: SetNull)
-
-  @@index([entityType, createdAt(sort: Desc)])
-  @@map("sync_logs")
 }

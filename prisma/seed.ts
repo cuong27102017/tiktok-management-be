@@ -164,9 +164,8 @@ async function main() {
   }
 
   // 4. Seed 5 Default Product Categories
-  const categoryRecords: Array<{ id: string; code: string; defaultCommission: string }> = [];
   for (const cat of DEFAULT_CATEGORIES) {
-    const record = await prisma.productCategory.upsert({
+    await prisma.productCategory.upsert({
       where: { code: cat.code },
       update: { name: cat.name, description: cat.description },
       create: {
@@ -175,39 +174,6 @@ async function main() {
         description: cat.description,
       },
     });
-    categoryRecords.push({
-      id: record.id,
-      code: record.code,
-      defaultCommission: cat.defaultCommission,
-    });
-  }
-
-  // 5. Seed initial active FeeConfig (version 1) if none exists
-  const existingFeeConfig = await prisma.feeConfig.findFirst({
-    where: { isActive: true },
-  });
-
-  if (!existingFeeConfig) {
-    await prisma.feeConfig.create({
-      data: {
-        version: 1,
-        isActive: true,
-        transactionFeeRate: new Prisma.Decimal('0.0500'), // 5.00%
-        processingFee: BigInt(3000), // 3,000 VND
-        packagingFee: BigInt(2000), // 2,000 VND
-        otherProgramRate: new Prisma.Decimal('0.0000'),
-        otherProgramFixed: BigInt(0),
-        note: 'Initial default TikTok Shop fee configuration (v1)',
-        createdById: adminUserId,
-        commissionRates: {
-          create: categoryRecords.map((cat) => ({
-            categoryId: cat.id,
-            commissionRate: new Prisma.Decimal(cat.defaultCommission),
-          })),
-        },
-      },
-    });
-    console.log('Created initial active FeeConfig v1');
   }
 
   console.log('Database seeding completed successfully.');

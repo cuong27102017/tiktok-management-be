@@ -18,29 +18,17 @@ import {
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   // ---- Categories ----
 
   async listCategories() {
-    const [categories, activeFeeConfig] = await Promise.all([
-      this.prisma.productCategory.findMany({
-        orderBy: { name: 'asc' },
-        include: {
-          _count: { select: { skus: true, products: true } },
-        },
-      }),
-      this.prisma.feeConfig.findFirst({
-        where: { isActive: true },
-        include: { commissionRates: true },
-        orderBy: { version: 'desc' },
-      }),
-    ]);
-
-    const rateByCat = new Map<string, number>();
-    for (const cr of activeFeeConfig?.commissionRates ?? []) {
-      rateByCat.set(cr.categoryId, decimalToNumber(cr.commissionRate));
-    }
+    const categories = await this.prisma.productCategory.findMany({
+      orderBy: { name: 'asc' },
+      include: {
+        _count: { select: { skus: true, products: true } },
+      },
+    });
 
     return categories.map((c) => ({
       id: c.id,
@@ -48,7 +36,6 @@ export class CatalogService {
       name: c.name,
       description: c.description,
       is_active: c.isActive,
-      default_commission_rate: rateByCat.get(c.id) ?? 0,
       sku_count: c._count.skus,
       product_count: c._count.products,
       created_at: formatIsoVn(c.createdAt),
@@ -64,41 +51,12 @@ export class CatalogService {
       throw new ConflictException('Category code or name already exists');
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const cat = await tx.productCategory.create({
-        data: {
-          code: dto.code.trim().toUpperCase(),
-          name: dto.name.trim(),
-          description: dto.description ?? null,
-        },
-      });
-
-      if (dto.default_commission_rate !== undefined) {
-        const activeFee = await tx.feeConfig.findFirst({
-          where: { isActive: true },
-          orderBy: { version: 'desc' },
-        });
-        if (activeFee) {
-          await tx.categoryCommissionRate.upsert({
-            where: {
-              feeConfigId_categoryId: {
-                feeConfigId: activeFee.id,
-                categoryId: cat.id,
-              },
-            },
-            update: {
-              commissionRate: new Prisma.Decimal(dto.default_commission_rate.toFixed(4)),
-            },
-            create: {
-              feeConfigId: activeFee.id,
-              categoryId: cat.id,
-              commissionRate: new Prisma.Decimal(dto.default_commission_rate.toFixed(4)),
-            },
-          });
-        }
-      }
-
-      return cat;
+    const created = await this.prisma.productCategory.create({
+      data: {
+        code: dto.code.trim().toUpperCase(),
+        name: dto.name.trim(),
+        description: dto.description ?? null,
+      },
     });
 
     return {
@@ -107,7 +65,6 @@ export class CatalogService {
       name: created.name,
       description: created.description,
       is_active: created.isActive,
-      default_commission_rate: dto.default_commission_rate ?? 0,
       sku_count: 0,
       created_at: formatIsoVn(created.createdAt),
       updated_at: formatIsoVn(created.updatedAt),
@@ -120,58 +77,16 @@ export class CatalogService {
       throw new NotFoundException(`Category ${id} not found`);
     }
 
-    const { updated, commissionRate } = await this.prisma.$transaction(async (tx) => {
-      const cat = await tx.productCategory.update({
-        where: { id },
-        data: {
-          name: dto.name !== undefined ? dto.name.trim() : undefined,
-          description: dto.description !== undefined ? dto.description : undefined,
-          isActive: dto.is_active !== undefined ? dto.is_active : undefined,
-        },
-        include: {
-          _count: { select: { skus: true } },
-        },
-      });
-
-      let rate = 0;
-      const activeFee = await tx.feeConfig.findFirst({
-        where: { isActive: true },
-        orderBy: { version: 'desc' },
-      });
-
-      if (activeFee) {
-        if (dto.default_commission_rate !== undefined) {
-          const saved = await tx.categoryCommissionRate.upsert({
-            where: {
-              feeConfigId_categoryId: {
-                feeConfigId: activeFee.id,
-                categoryId: cat.id,
-              },
-            },
-            update: {
-              commissionRate: new Prisma.Decimal(dto.default_commission_rate.toFixed(4)),
-            },
-            create: {
-              feeConfigId: activeFee.id,
-              categoryId: cat.id,
-              commissionRate: new Prisma.Decimal(dto.default_commission_rate.toFixed(4)),
-            },
-          });
-          rate = decimalToNumber(saved.commissionRate);
-        } else {
-          const existingRate = await tx.categoryCommissionRate.findUnique({
-            where: {
-              feeConfigId_categoryId: {
-                feeConfigId: activeFee.id,
-                categoryId: cat.id,
-              },
-            },
-          });
-          rate = existingRate ? decimalToNumber(existingRate.commissionRate) : 0;
-        }
-      }
-
-      return { updated: cat, commissionRate: rate };
+    const updated = await this.prisma.productCategory.update({
+      where: { id },
+      data: {
+        name: dto.name !== undefined ? dto.name.trim() : undefined,
+        description: dto.description !== undefined ? dto.description : undefined,
+        isActive: dto.is_active !== undefined ? dto.is_active : undefined,
+      },
+      include: {
+        _count: { select: { skus: true } },
+      },
     });
 
     return {
@@ -180,7 +95,6 @@ export class CatalogService {
       name: updated.name,
       description: updated.description,
       is_active: updated.isActive,
-      default_commission_rate: commissionRate,
       sku_count: updated._count.skus,
       created_at: formatIsoVn(updated.createdAt),
       updated_at: formatIsoVn(updated.updatedAt),
@@ -193,13 +107,13 @@ export class CatalogService {
     const products = await this.prisma.product.findMany({
       where: search
         ? {
-            OR: [
-              { name: { contains: search, mode: 'insensitive' } },
-              { platformProductId: { contains: search, mode: 'insensitive' } },
-            ],
-          }
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { platformProductId: { contains: search, mode: 'insensitive' } },
+          ],
+        }
         : undefined,
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { createdAt: 'desc' },
       include: {
         category: { select: { id: true, code: true, name: true } },
         _count: { select: { skus: true } },
@@ -244,7 +158,7 @@ export class CatalogService {
 
     const skus = await this.prisma.sku.findMany({
       where,
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { createdAt: 'desc' },
       include: {
         product: { select: { id: true, platformProductId: true, name: true, isActive: true } },
         category: { select: { id: true, code: true, name: true } },
@@ -383,10 +297,10 @@ export class CatalogService {
         note: h.note,
         created_by: h.createdBy
           ? {
-              id: h.createdBy.id,
-              username: h.createdBy.username,
-              full_name: h.createdBy.fullName,
-            }
+            id: h.createdBy.id,
+            username: h.createdBy.username,
+            full_name: h.createdBy.fullName,
+          }
           : null,
         created_at: formatIsoVn(h.createdAt),
       })),

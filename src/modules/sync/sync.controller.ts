@@ -57,7 +57,7 @@ export class SyncController {
   @RequirePermissions(PERMISSIONS.SYNC_WRITE)
   @ApiBearerAuth('api-token')
   @ApiHeader({ name: 'X-Extension-Version', required: false, example: '1.0.0' })
-  @ApiOperation({ summary: 'Batch upsert orders, snapshot COGS/fees, and post ledger entries (max 100/req, partial success)' })
+  @ApiOperation({ summary: 'Batch upsert orders, compute COGS, and sync inline settlement revenue/fees/profit (max 100/req, partial success)' })
   @ApiResponse({ status: 200, type: SyncBatchResponseDto })
   @ApiResponse({ status: 400, description: 'Invalid payload or > 100 orders' })
   syncOrders(
